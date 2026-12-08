@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nagpur Development Tracker</title>
+<meta name="description" content="Development projects announced in and around Nagpur, with costs, locations, status and sources.">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+:root {
+  --fg: #1f1e1c; --muted: #6b6862; --bg: #faf9f6; --panel: #ffffff; --line: #e4e1da;
+  --grid: #ebe8e1; --axis: #b9b5ac; --ref: #8a867d; --popover: #ffffff; --shadow: 0 6px 24px rgba(0,0,0,.12);
+  --c1: #2f6db3; --c2: #d2752a; --c3: #3c9a5f; --c4: #b0413e; --c5: #7a5bb5; --c6: #b08a2e; --c7: #2f9aa8; --c8: #c25596; --c9: #6f7d3a; --c10: #8c6450; --c11: #4d5a8c;
+  --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #ecebe8; --muted: #a29f98; --bg: #1a1a19; --panel: #232322; --line: #3a3936; --grid: #31302d; --axis: #5c5a55; --ref: #8f8c85; --popover: #2b2b29; --shadow: 0 6px 24px rgba(0,0,0,.5); }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.45; }
+.nt { max-width: 1120px; margin: 0 auto; padding: 32px 20px 48px; display: flex; flex-direction: column; gap: 28px; }
+.nt-title { font-family: var(--serif); font-weight: 400; font-size: clamp(26px, 6vw, 34px); margin: 0; }
+.nt-sub { color: var(--muted); margin: 6px 0 0; font-size: 13px; }
+.nt-take { margin: 10px 0 0; max-width: 70ch; }
+.nt-period { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+.nt-period select { font: inherit; color: var(--fg); background-color: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+.nt-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 14px; }
+.nt-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+.nt-label { color: var(--muted); font-size: 13px; margin: 0; }
+.nt-num { font-family: var(--serif); font-size: 30px; font-variant-numeric: tabular-nums; margin: 4px 0; }
+.nt-note { color: var(--muted); font-size: 13px; margin: 0; }
+.nt-h2 { font-size: 19px; font-weight: 600; margin: 0 0 4px; }
+.nt-chart { position: relative; min-height: 380px; margin-top: 10px; }
+.nt-tl { position: relative; min-height: 230px; margin-top: 10px; }
+svg text { font-size: 12px; fill: var(--muted); font-family: var(--sans); }
+.nt-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.nt-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.nt-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.nt-tip { position: absolute; pointer-events: none; background: var(--popover); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 8px; padding: 8px 10px; font-size: 12px; max-width: 260px; z-index: 2; }
+.nt-tip b { display: block; color: var(--fg); margin-bottom: 2px; }
+.nt-tip span { color: var(--muted); display: block; }
+.nt-tablewrap { overflow-x: auto; margin-top: 10px; }
+.nt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.nt-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.nt-table td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.nt-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nt-table td.num { max-width: 170px; }
+.nt-table td.num .nt-small { white-space: normal; }
+.nt-table tr.nt-old td { color: var(--muted); }
+.nt-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.nt-small { display: block; color: var(--muted); margin-top: 2px; }
+.nt-table a { color: inherit; }
+details { color: var(--muted); font-size: 13px; }
+summary { cursor: pointer; }
+footer { color: var(--muted); font-size: 12px; }
+footer a { color: inherit; }
+</style>
+</head>
+<body>
+<main class="nt">
+  <header>
+    <h1 class="nt-title">Nagpur Development Tracker</h1>
+    <p class="nt-sub">Projects announced <span id="range">—</span>, compiled from news reports and public posts. Snapshot as of <span id="updated">—</span>.</p>
+    <p class="nt-take">The biggest commitments came in the last three months: Mahindra's plants at Butibori and MIHAN, and the New Nagpur business centre approved on 30 November. Several approvals still need State Cabinet clearance, and older projects such as the Nag River clean-up are moving slowly.</p>
+    <label class="nt-period">Show <select id="period" aria-label="Period"><option value="6m">Last 6 months</option><option value="30d">Last 30 days</option></select></label>
+  </header>
+
+  <section class="nt-tiles" aria-label="Totals">
+    <div class="nt-card">
+      <p class="nt-label">Announcements, last 6 months</p>
+      <div class="nt-num" id="t-count6">—</div>
+      <p class="nt-note"><span id="t-count30">—</span> in the last 30 days<span id="t-upcoming"></span></p>
+    </div>
+    <div class="nt-card">
+      <p class="nt-label">Approved or land allotted</p>
+      <div class="nt-num" id="t-committed">—</div>
+      <p class="nt-note" id="t-committed-note">—</p>
+    </div>
+    <div class="nt-card">
+      <p class="nt-label">Pitched to private investors</p>
+      <div class="nt-num" id="t-pipeline">—</div>
+      <p class="nt-note">Rising Nagpur investment meet, 30 Nov</p>
+    </div>
+    <div class="nt-card">
+      <p class="nt-label">Announced, not yet approved</p>
+      <div class="nt-num" id="t-announced">—</div>
+      <p class="nt-note" id="t-announced-note">—</p>
+    </div>
+  </section>
+
+  <section class="nt-card" id="map">
+    <h2 class="nt-h2">Where the projects are</h2>
+    <p class="nt-note">Approximate positions. Region-wide items aren't pinned. Brighter dots are from the last 30 days. Point at a dot for details.</p>
+    <div class="nt-chart" id="map-chart"></div>
+  </section>
+
+  <section class="nt-card" id="timeline">
+    <h2 class="nt-h2">When they were announced</h2>
+    <p class="nt-note">Each dot is one announcement. The shaded band is the last 30 days.</p>
+    <div class="nt-tl" id="tl-chart"></div>
+  </section>
+
+  <section id="list">
+    <h2 class="nt-h2">All announcements</h2>
+    <p class="nt-note">Greyed rows are progress updates on older or finished projects, not new announcements. Costs in ₹ crore as reported.</p>
+    <div class="nt-tablewrap">
+      <table class="nt-table">
+        <thead><tr><th>Date</th><th>Announcement</th><th>Sector</th><th>Location</th><th class="num">₹ crore</th><th>Status</th><th>Source</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="7">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details>
+    <summary>How this was compiled</summary>
+    <p>Gathered from web searches of news sites and public X posts by official accounts, and updated daily. Each row links to its source. Totals avoid double counting: items marked as part of another project, statewide figures, progress updates on older projects and completed works are listed but not added. Where reports differ, the lower figure is used. The investor pipeline may overlap with other rows. Data: <a href="data/projects.json">data/projects.json</a>.</p>
+  </details>
+  <footer>Positions on the map are approximate and not to scale with roads or boundaries.</footer>
+</main>
+
+<script>
+(async function () {
+  const $ = (id) => document.getElementById(id);
+  const fmtCr = (v) => (v == null || v === '' || isNaN(+v)) ? '—' : '₹' + Math.round(+v).toLocaleString('en-IN') + ' cr';
+  const parse = (s) => new Date(s + 'T00:00:00Z');
+  const fmtDate = (s) => d3.utcFormat('%-d %b %Y')(parse(s));
+  const palette = Array.from({length: 11}, (_, i) => `var(--c${i + 1})`);
+
+  let rows, meta;
+  try {
+    [rows, meta] = await Promise.all([
+      fetch('data/projects.json', {cache: 'no-cache'}).then((r) => r.json()),
+      fetch('data/meta.json', {cache: 'no-cache'}).then((r) => r.json())
+    ]);
+  } catch (e) {
+    $('rows').innerHTML = '<tr><td colspan="7">Couldn’t load the projects data.</td></tr>';
+    return;
+  }
+
+  // The 30-day window is worked out from the snapshot date, so the page stays right between updates.
+  const today = parse(meta.updated);
+  const days = (s) => (today - parse(s)) / 864e5;
+  rows.forEach((r) => { r.window = days(r.date) < 0 ? 'Upcoming' : days(r.date) <= 30 ? 'Last 30 days' : 'Earlier'; });
+
+  $('range').textContent = fmtDate(meta.period_start) + ' – ' + fmtDate(meta.updated);
+  $('updated').textContent = fmtDate(meta.updated);
+
+  const sectors = Array.from(new Set(rows.map((r) => r.sector)));
+  const color = (s) => palette[sectors.indexOf(s) % palette.length];
+  const listNames = (rs) => rs.map((r) => r.short || r.title.split(/[:(–]/)[0].trim()).join(', ');
+
+  const past = rows.filter((r) => r.window !== 'Upcoming');
+  const upcoming = rows.filter((r) => r.window === 'Upcoming');
+  const committed = rows.filter((r) => r.bucket === 'committed');
+  const announced = rows.filter((r) => r.bucket === 'announced');
+  $('t-count6').textContent = past.length;
+  $('t-count30').textContent = rows.filter((r) => r.window === 'Last 30 days').length;
+  $('t-upcoming').textContent = upcoming.length ? `, plus ${upcoming.length} scheduled` : '';
+  $('t-committed').textContent = fmtCr(d3.sum(committed, (r) => +r.cost_cr || 0));
+  $('t-committed-note').textContent = listNames(committed);
+  $('t-pipeline').textContent = fmtCr(d3.sum(rows.filter((r) => r.bucket === 'pipeline'), (r) => +r.cost_cr || 0));
+  $('t-announced').textContent = fmtCr(d3.sum(announced, (r) => +r.cost_cr || 0));
+  $('t-announced-note').textContent = listNames(announced);
+
+  let period = '6m';
+  const inPeriod = (r) => period === '6m' || r.window !== 'Earlier';
+
+  function tip(box) { const t = document.createElement('div'); t.className = 'nt-tip'; t.hidden = true; box.appendChild(t); return t; }
+  function show(t, box, ev, r) {
+    t.replaceChildren();
+    const b = document.createElement('b'); b.textContent = r.title; t.appendChild(b);
+    [fmtDate(r.date) + (r.date_note ? ' (' + r.date_note + ')' : ''), r.area, r.cost_cr != null ? fmtCr(r.cost_cr) : r.cost_note, r.status]
+      .forEach((line) => { if (!line) return; const s = document.createElement('span'); s.textContent = line; t.appendChild(s); });
+    t.hidden = false;
+    const rect = box.getBoundingClientRect();
+    let x = ev.clientX - rect.left + 12; const y = ev.clientY - rect.top + 12;
+    if (x + 270 > rect.width) x = Math.max(0, x - 290);
+    t.style.left = x + 'px'; t.style.top = y + 'px';
+  }
+
+  function drawMap() {
+    const el = $('map-chart'); el.replaceChildren();
+    const pts = rows.filter((r) => r.lat != null && r.lon != null && inPeriod(r));
+    const marks = [{name: 'Zero Mile (city centre)', lat: 21.1497, lon: 79.0806}, {name: 'Airport', lat: 21.0922, lon: 79.0472}];
+    const W = Math.max(280, el.clientWidth), H = W < 500 ? 320 : 400;
+    const coords = pts.map((r) => [+r.lon, +r.lat]).concat(marks.map((m) => [m.lon, m.lat]));
+    const proj = d3.geoMercator().fitExtent([[40, 30], [W - (W < 500 ? 40 : 170), H - 30]], {type: 'MultiPoint', coordinates: coords});
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+      .attr('aria-label', `Map of Nagpur with ${pts.length} project locations`);
+    svg.append('rect').attr('width', W).attr('height', H).attr('rx', 8).style('fill', 'var(--bg)').style('stroke', 'var(--grid)');
+    marks.forEach((m) => {
+      const g = svg.append('g').attr('transform', 'translate(' + proj([m.lon, m.lat]) + ')');
+      g.append('path').attr('d', 'M-5,0H5M0,-5V5').style('stroke', 'var(--ref)').style('stroke-width', 1.5);
+      g.append('text').attr('x', 8).attr('y', 4).text(m.name).style('font-style', 'italic');
+    });
+    const t = tip(el);
+    const g = svg.selectAll('g.pt').data(pts).join('g').attr('class', 'pt').attr('transform', (r) => 'translate(' + proj([+r.lon, +r.lat]) + ')');
+    g.append('circle').attr('r', 8).style('fill', (r) => color(r.sector)).style('fill-opacity', (r) => r.window === 'Earlier' ? 0.45 : 0.95)
+      .style('stroke', 'var(--bg)').style('stroke-width', 2).style('cursor', 'pointer')
+      .on('pointerenter pointermove', (ev, r) => show(t, el, ev, r)).on('pointerleave', () => { t.hidden = true; });
+    if (W >= 500) g.append('text').attr('x', 12).attr('y', 4).text((r) => r.area.length > 26 ? r.area.slice(0, 25) + '…' : r.area);
+    const placed = [];
+    svg.selectAll('g.pt circle').each(function () { placed.push(this.getBoundingClientRect()); });
+    const hit = (a) => placed.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
+    const labels = svg.selectAll('g.pt text').nodes().concat(svg.selectAll('g:not(.pt) > text').nodes());
+    labels.forEach((node) => {
+      const s = d3.select(node), x0 = +s.attr('x'), y0 = +s.attr('y');
+      for (const [x, y, a] of [[x0, y0, 'start'], [-x0, y0, 'end'], [x0, y0 - 16, 'start'], [x0, y0 + 16, 'start'], [-x0, y0 + 16, 'end'], [-x0, y0 - 16, 'end']]) {
+        s.attr('x', x).attr('y', y).attr('text-anchor', a);
+        const b = node.getBoundingClientRect();
+        if (!hit(b)) { placed.push(b); return; }
+      }
+      s.attr('display', 'none');
+    });
+    const leg = document.createElement('div'); leg.className = 'nt-legend';
+    Array.from(new Set(pts.map((r) => r.sector))).forEach((s) => {
+      const sp = document.createElement('span'); const i = document.createElement('i'); i.style.background = color(s); sp.append(i, s); leg.appendChild(sp);
+    });
+    el.appendChild(leg);
+  }
+
+  function drawTimeline() {
+    const el = $('tl-chart'); el.replaceChildren();
+    const rs = rows.filter(inPeriod).sort((a, b) => a.date < b.date ? -1 : 1);
+    const six = period === '6m';
+    const W = Math.max(280, el.clientWidth), H = 220, m = {l: 16, r: 16, t: 16, b: 40};
+    const start = six ? d3.utcDay.offset(parse(meta.period_start), -7) : d3.utcDay.offset(today, -34);
+    const x = d3.scaleUtc().domain([start, d3.utcDay.offset(today, 7)]).range([m.l, W - m.r]);
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+      .attr('aria-label', `Timeline of ${rs.length} announcements`);
+    const b0 = d3.utcDay.offset(today, -30);
+    svg.append('rect').attr('x', x(b0)).attr('width', x(today) - x(b0)).attr('y', m.t).attr('height', H - m.t - m.b)
+      .style('fill', 'var(--panel)').style('stroke', 'var(--grid)');
+    svg.append('text').attr('x', x(b0) + 6).attr('y', m.t + 14).text('Last 30 days');
+    const ax = svg.append('g').attr('transform', `translate(0,${H - m.b})`)
+      .call(six ? d3.axisBottom(x).ticks(d3.utcMonth.every(1)).tickFormat(d3.utcFormat('%b'))
+                : d3.axisBottom(x).ticks(W < 500 ? d3.utcWeek.every(2) : d3.utcWeek.every(1)).tickFormat(d3.utcFormat('%-d %b')));
+    ax.selectAll('line,path').style('stroke', 'var(--axis)');
+    const t = tip(el);
+    const levels = [], pts = [];
+    rs.forEach((r) => {
+      const cx = x(parse(r.date)); let lv = 0;
+      while ((levels[lv] || []).some((px) => Math.abs(px - cx) < 16)) lv++;
+      (levels[lv] = levels[lv] || []).push(cx);
+      pts.push({r, cx, cy: H - m.b - 12 - lv * 15});
+    });
+    svg.selectAll('circle.ev').data(pts).join('circle').attr('class', 'ev').attr('cx', (p) => p.cx).attr('cy', (p) => p.cy).attr('r', 6)
+      .style('fill', (p) => color(p.r.sector)).style('fill-opacity', (p) => p.r.window === 'Earlier' ? 0.45 : 0.95)
+      .style('stroke', 'var(--bg)').style('stroke-width', 2).style('cursor', 'pointer')
+      .on('pointerenter pointermove', (ev, p) => show(t, el, ev, p.r)).on('pointerleave', () => { t.hidden = true; });
+  }
+
+  function drawTable() {
+    const tbody = $('rows'); tbody.replaceChildren();
+    rows.filter(inPeriod).sort((a, b) => a.date < b.date ? 1 : -1).forEach((r) => {
+      const tr = document.createElement('tr');
+      if (r.bucket === 'progress' || r.bucket === 'completed') tr.className = 'nt-old';
+      const td = (txt, cls) => { const c = document.createElement('td'); if (cls) c.className = cls; c.textContent = txt; tr.appendChild(c); return c; };
+      const small = (c, txt) => { if (!txt) return; const s = document.createElement('span'); s.className = 'nt-small'; s.textContent = txt; c.appendChild(s); };
+      small(td(fmtDate(r.date)), r.date_note);
+      small(td(r.title), r.summary);
+      const sc = td(''); const dot = document.createElement('span'); dot.className = 'nt-dot'; dot.style.background = color(r.sector); sc.append(dot, r.sector);
+      td(r.area);
+      small(td(r.cost_cr != null ? (+r.cost_cr).toLocaleString('en-IN') : '—', 'num'), r.cost_note);
+      td(r.status);
+      const lc = td('');
+      if (/^https?:\/\//.test(r.source_url || '')) {
+        const a = document.createElement('a'); a.href = r.source_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.source_name; lc.appendChild(a);
+      } else lc.textContent = r.source_name || '';
+      tbody.appendChild(tr);
+    });
+  }
+
+  const drawAll = () => { drawMap(); drawTimeline(); drawTable(); };
+  $('period').addEventListener('change', (e) => { period = e.target.value; drawAll(); });
+  let w = 0;
+  new ResizeObserver(() => { const nw = document.body.clientWidth; if (nw !== w) { w = nw; drawMap(); drawTimeline(); } }).observe(document.body);
+  drawAll();
+})();
+</script>
+</body>
+</html>
