@@ -6,6 +6,8 @@
 <title>Nagpur Development Tracker</title>
 <meta name="description" content="Development projects announced in and around Nagpur, with costs, locations, status and sources.">
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root {
   --fg: #1f1e1c; --muted: #6b6862; --bg: #faf9f6; --panel: #ffffff; --line: #e4e1da;
@@ -32,7 +34,14 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sa
 .nt-num { font-family: var(--serif); font-size: 30px; font-variant-numeric: tabular-nums; margin: 4px 0; }
 .nt-note { color: var(--muted); font-size: 13px; margin: 0; }
 .nt-h2 { font-size: 19px; font-weight: 600; margin: 0 0 4px; }
-.nt-chart { position: relative; min-height: 380px; margin-top: 10px; }
+.nt-map { height: 480px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--line); overflow: hidden; background: var(--bg); }
+@media (max-width: 560px) { .nt-map { height: 380px; } }
+.leaflet-popup-content { margin: 10px 12px; font-family: var(--sans); font-size: 12px; line-height: 1.4; }
+.leaflet-popup-content b { display: block; font-size: 13px; margin-bottom: 3px; }
+.leaflet-popup-content span { display: block; color: #555; }
+.leaflet-popup-content a { color: #2f6db3; }
+.leaflet-tooltip { font-family: var(--sans); font-size: 12px; }
+@media (prefers-color-scheme: dark) { .nt-tiles-osm { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6); } }
 .nt-tl { position: relative; min-height: 230px; margin-top: 10px; }
 svg text { font-size: 12px; fill: var(--muted); font-family: var(--sans); }
 .nt-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
@@ -92,8 +101,9 @@ footer a { color: inherit; }
 
   <section class="nt-card" id="map">
     <h2 class="nt-h2">Where the projects are</h2>
-    <p class="nt-note">Approximate positions. Region-wide items aren't pinned. Brighter dots are from the last 30 days. Point at a dot for details.</p>
-    <div class="nt-chart" id="map-chart"></div>
+    <p class="nt-note">Approximate positions. Region-wide items aren't pinned. Brighter dots are from the last 30 days. Click a dot for details; use + and − to zoom.</p>
+    <div class="nt-map" id="map-canvas" role="region" aria-label="Map of Nagpur with project locations"></div>
+    <div class="nt-legend" id="map-legend"></div>
   </section>
 
   <section class="nt-card" id="timeline">
@@ -117,7 +127,7 @@ footer a { color: inherit; }
     <summary>How this was compiled</summary>
     <p>Gathered from web searches of news sites and public X posts by official accounts, and updated daily. Each row links to its source. Totals avoid double counting: items marked as part of another project, statewide figures, progress updates on older projects and completed works are listed but not added. Where reports differ, the lower figure is used. The investor pipeline may overlap with other rows. Data: <a href="data/projects.json">data/projects.json</a>.</p>
   </details>
-  <footer>Positions on the map are approximate and not to scale with roads or boundaries.</footer>
+  <footer>Map data © OpenStreetMap contributors. Project positions are approximate.</footer>
 </main>
 
 <script>
@@ -180,45 +190,45 @@ footer a { color: inherit; }
     t.style.left = x + 'px'; t.style.top = y + 'px';
   }
 
-  function drawMap() {
-    const el = $('map-chart'); el.replaceChildren();
-    const pts = rows.filter((r) => r.lat != null && r.lon != null && inPeriod(r));
-    const marks = [{name: 'Zero Mile (city centre)', lat: 21.1497, lon: 79.0806}, {name: 'Airport', lat: 21.0922, lon: 79.0472}];
-    const W = Math.max(280, el.clientWidth), H = W < 500 ? 320 : 400;
-    const coords = pts.map((r) => [+r.lon, +r.lat]).concat(marks.map((m) => [m.lon, m.lat]));
-    const proj = d3.geoMercator().fitExtent([[40, 30], [W - (W < 500 ? 40 : 170), H - 30]], {type: 'MultiPoint', coordinates: coords});
-    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
-      .attr('aria-label', `Map of Nagpur with ${pts.length} project locations`);
-    svg.append('rect').attr('width', W).attr('height', H).attr('rx', 8).style('fill', 'var(--bg)').style('stroke', 'var(--grid)');
-    marks.forEach((m) => {
-      const g = svg.append('g').attr('transform', 'translate(' + proj([m.lon, m.lat]) + ')');
-      g.append('path').attr('d', 'M-5,0H5M0,-5V5').style('stroke', 'var(--ref)').style('stroke-width', 1.5);
-      g.append('text').attr('x', 8).attr('y', 4).text(m.name).style('font-style', 'italic');
+  const css = getComputedStyle(document.documentElement);
+  const solid = (s) => css.getPropertyValue('--c' + (sectors.indexOf(s) % 11 + 1)).trim();
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const map = L.map('map-canvas', {scrollWheelZoom: false, zoomSnap: 0.5}).setView([21.1458, 79.0882], 11);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, className: 'nt-tiles-osm',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+  const layer = L.layerGroup().addTo(map);
+
+  function popup(r) {
+    const box = document.createElement('div');
+    const b = document.createElement('b'); b.textContent = r.title; box.appendChild(b);
+    [fmtDate(r.date) + (r.date_note ? ' (' + r.date_note + ')' : ''), r.area, r.cost_cr != null ? fmtCr(r.cost_cr) : r.cost_note, r.status]
+      .forEach((line) => { if (!line) return; const sp = document.createElement('span'); sp.textContent = line; box.appendChild(sp); });
+    if (/^https?:\/\//.test(r.source_url || '')) {
+      const a = document.createElement('a'); a.href = r.source_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Source: ' + r.source_name;
+      const sp = document.createElement('span'); sp.appendChild(a); box.appendChild(sp);
+    }
+    return box;
+  }
+
+  function drawMap(fit) {
+    layer.clearLayers();
+    const pts = rows.filter((r) => r.lat != null && r.lon != null && inPeriod(r))
+      .sort((a, b) => (a.window === 'Earlier') - (b.window === 'Earlier')).reverse();
+    pts.forEach((r) => {
+      L.circleMarker([+r.lat, +r.lon], {
+        radius: 9, color: dark ? '#1a1a19' : '#ffffff', weight: 2,
+        fillColor: solid(r.sector), fillOpacity: r.window === 'Earlier' ? 0.55 : 0.95
+      }).bindTooltip(r.short || r.area, {direction: 'top', offset: [0, -8]})
+        .bindPopup(popup(r), {maxWidth: 280})
+        .addTo(layer);
     });
-    const t = tip(el);
-    const g = svg.selectAll('g.pt').data(pts).join('g').attr('class', 'pt').attr('transform', (r) => 'translate(' + proj([+r.lon, +r.lat]) + ')');
-    g.append('circle').attr('r', 8).style('fill', (r) => color(r.sector)).style('fill-opacity', (r) => r.window === 'Earlier' ? 0.45 : 0.95)
-      .style('stroke', 'var(--bg)').style('stroke-width', 2).style('cursor', 'pointer')
-      .on('pointerenter pointermove', (ev, r) => show(t, el, ev, r)).on('pointerleave', () => { t.hidden = true; });
-    if (W >= 500) g.append('text').attr('x', 12).attr('y', 4).text((r) => r.area.length > 26 ? r.area.slice(0, 25) + '…' : r.area);
-    const placed = [];
-    svg.selectAll('g.pt circle').each(function () { placed.push(this.getBoundingClientRect()); });
-    const hit = (a) => placed.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top);
-    const labels = svg.selectAll('g.pt text').nodes().concat(svg.selectAll('g:not(.pt) > text').nodes());
-    labels.forEach((node) => {
-      const s = d3.select(node), x0 = +s.attr('x'), y0 = +s.attr('y');
-      for (const [x, y, a] of [[x0, y0, 'start'], [-x0, y0, 'end'], [x0, y0 - 16, 'start'], [x0, y0 + 16, 'start'], [-x0, y0 + 16, 'end'], [-x0, y0 - 16, 'end']]) {
-        s.attr('x', x).attr('y', y).attr('text-anchor', a);
-        const b = node.getBoundingClientRect();
-        if (!hit(b)) { placed.push(b); return; }
-      }
-      s.attr('display', 'none');
-    });
-    const leg = document.createElement('div'); leg.className = 'nt-legend';
+    if (fit && pts.length) map.fitBounds(L.latLngBounds(pts.map((r) => [+r.lat, +r.lon])), {padding: [30, 30], maxZoom: 13});
+    const leg = $('map-legend'); leg.replaceChildren();
     Array.from(new Set(pts.map((r) => r.sector))).forEach((s) => {
       const sp = document.createElement('span'); const i = document.createElement('i'); i.style.background = color(s); sp.append(i, s); leg.appendChild(sp);
     });
-    el.appendChild(leg);
   }
 
   function drawTimeline() {
@@ -273,11 +283,11 @@ footer a { color: inherit; }
     });
   }
 
-  const drawAll = () => { drawMap(); drawTimeline(); drawTable(); };
-  $('period').addEventListener('change', (e) => { period = e.target.value; drawAll(); });
+  const drawAll = (fit) => { drawMap(fit); drawTimeline(); drawTable(); };
+  $('period').addEventListener('change', (e) => { period = e.target.value; drawAll(true); });
   let w = 0;
-  new ResizeObserver(() => { const nw = document.body.clientWidth; if (nw !== w) { w = nw; drawMap(); drawTimeline(); } }).observe(document.body);
-  drawAll();
+  new ResizeObserver(() => { const nw = document.body.clientWidth; if (nw !== w) { w = nw; map.invalidateSize(); drawTimeline(); } }).observe(document.body);
+  drawAll(true);
 })();
 </script>
 </body>
