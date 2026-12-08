@@ -63,7 +63,10 @@ svg text { font-size: 12px; fill: var(--muted); font-family: var(--sans); }
 .nt-table a { color: inherit; }
 details { color: var(--muted); font-size: 13px; }
 summary { cursor: pointer; }
-footer { color: var(--muted); font-size: 12px; }
+footer { color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
+footer p { margin: 0 0 6px; }
+.nt-credit { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.nt-credit b { color: var(--fg); font-weight: 600; }
 footer a { color: inherit; }
 </style>
 </head>
@@ -73,6 +76,7 @@ footer a { color: inherit; }
     <h1 class="nt-title">Nagpur Development Tracker</h1>
     <p class="nt-sub">Projects announced <span id="range">—</span>, compiled from news reports and public posts. Snapshot as of <span id="updated">—</span>.</p>
     <p class="nt-take">The biggest commitments came in the last three months: Mahindra's plants at Butibori and MIHAN, and the New Nagpur business centre approved on 30 November. Several approvals still need State Cabinet clearance, and older projects such as the Nag River clean-up are moving slowly.</p>
+    <p class="nt-credit">Conceptualised by <b>Yash Gandhi, Algoware Techworks</b>. All information is gathered from publicly posted news articles and official public posts; each item links to its source.</p>
     <label class="nt-period">Show <select id="period" aria-label="Period"><option value="6m">Last 6 months</option><option value="30d">Last 30 days</option></select></label>
   </header>
 
@@ -127,7 +131,11 @@ footer a { color: inherit; }
     <summary>How this was compiled</summary>
     <p>Gathered from web searches of news sites and public X posts by official accounts, and updated daily. Each row links to its source. Totals avoid double counting: items marked as part of another project, statewide figures, progress updates on older projects and completed works are listed but not added. Where reports differ, the lower figure is used. The investor pipeline may overlap with other rows. Data: <a href="data/projects.json">data/projects.json</a>.</p>
   </details>
-  <footer>Map data © OpenStreetMap contributors. Project positions are approximate.</footer>
+  <footer>
+    <p><b>About:</b> Nagpur Development Tracker was conceptualised by Yash Gandhi, Algoware Techworks.</p>
+    <p><b>Sources:</b> All information is gathered from publicly posted news articles and public posts by official accounts, linked on each item. This is not an official government source; please check the original article before relying on a figure.</p>
+    <p>Map data © OpenStreetMap contributors. Project positions are approximate.</p>
+  </footer>
 </main>
 
 <script>

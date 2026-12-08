@@ -4,6 +4,8 @@ A one-page tracker of development projects announced in and around Nagpur: appro
 
 **Live site:** https://algoware.github.io/nagpurdevelopment/
 
+Conceptualised by **Yash Gandhi, Algoware Techworks**. All information is gathered from publicly posted news articles and public posts by official accounts; each item links to its source. This is not an official government source.
+
 ## How it works
 
 - `index.html` – the page (map, timeline, totals and table). Uses [d3](https://d3js.org) from jsDelivr; no build step.
