@@ -9,8 +9,8 @@ Conceptualised by **Yash Gandhi, Algoware Techworks**. All information is gather
 ## How it works
 
 - `index.html` – the page (map, timeline, totals and table). Uses [d3](https://d3js.org) from jsDelivr; no build step.
-- `data/projects.json` – one row per announcement. The page reads it on load.
-- `data/meta.json` – the snapshot date (`updated`) and the start of the period shown (`period_start`).
+- **Records: [public Google Sheet](https://docs.google.com/spreadsheets/d/1iZZHBm-yjsOikr_9i3O_uKGMCBakeTdJ4tFPOU5hxS8/edit)**, `records` tab, one row per announcement (same fields as below). The page reads it on every load and calculates everything else; to add a record, add a row there.
+- `data/projects.json`, `data/meta.json` – an old snapshot, used only if the sheet can't be reached.
 
 The "last 30 days" grouping is worked out from `meta.updated`, so updating the data and that date is all a refresh needs.
 

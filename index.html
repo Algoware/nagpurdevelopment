@@ -128,7 +128,7 @@ footer a { color: inherit; }
 
   <details>
     <summary>How this was compiled</summary>
-    <p>Gathered from web searches of news sites and public X posts by official accounts, and updated daily. Each row links to its source. Totals avoid double counting: items marked as part of another project, statewide figures, progress updates on older projects and completed works are listed but not added. Where reports differ, the lower figure is used. The investor pipeline may overlap with other rows. Data: <a href="data/projects.json">data/projects.json</a>.</p>
+    <p>Gathered from web searches of news sites and public X posts by official accounts, and updated daily. Each row links to its source. Totals avoid double counting: items marked as part of another project, statewide figures, progress updates on older projects and completed works are listed but not added. Where reports differ, the lower figure is used. The investor pipeline may overlap with other rows. All records are kept in a public Google Sheet: <a href="https://docs.google.com/spreadsheets/d/1iZZHBm-yjsOikr_9i3O_uKGMCBakeTdJ4tFPOU5hxS8/edit">view the data</a>. The page reads it each time it opens and works out every total, the map and the timeline from those rows.</p>
   </details>
   <footer>
     <p class="nt-credit">Conceptualised by <b>Yash Gandhi, Algoware Techworks</b>. All information is gathered from publicly posted news articles and official public posts; each item links to its source.</p>
@@ -145,23 +145,45 @@ footer a { color: inherit; }
   const fmtDate = (s) => d3.utcFormat('%-d %b %Y')(parse(s));
   const palette = Array.from({length: 11}, (_, i) => `var(--c${i + 1})`);
 
+  // Records live in a public Google Sheet. data/*.json is only a fallback copy if the sheet can't be reached.
+  const SHEET_ID = '1iZZHBm-yjsOikr_9i3O_uKGMCBakeTdJ4tFPOU5hxS8';
+  const sheetCsv = (tab) => `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&headers=1&sheet=${tab}&t=${Date.now()}`;
+  const getText = (url) => fetch(url, {cache: 'no-store'}).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); });
+
   let rows, meta;
   try {
-    [rows, meta] = await Promise.all([
-      fetch('data/projects.json', {cache: 'no-cache'}).then((r) => r.json()),
-      fetch('data/meta.json', {cache: 'no-cache'}).then((r) => r.json())
-    ]);
+    const [recCsv, setCsv] = await Promise.all([getText(sheetCsv('records')), getText(sheetCsv('settings'))]);
+    rows = d3.csvParse(recCsv);
+    const s = Object.fromEntries(d3.csvParse(setCsv).map((r) => [r.key, r.value]));
+    meta = {updated: s.last_checked};
+    if (!rows.length || !('date' in rows[0])) throw new Error('empty sheet');
   } catch (e) {
-    $('rows').innerHTML = '<tr><td colspan="7">Couldn’t load the projects data.</td></tr>';
-    return;
+    try {
+      [rows, meta] = await Promise.all([
+        fetch('data/projects.json', {cache: 'no-cache'}).then((r) => r.json()),
+        fetch('data/meta.json', {cache: 'no-cache'}).then((r) => r.json())
+      ]);
+    } catch (e2) {
+      $('rows').innerHTML = '<tr><td colspan="7">Couldn’t load the projects data.</td></tr>';
+      return;
+    }
   }
 
-  // The 30-day window is worked out from the snapshot date, so the page stays right between updates.
-  const today = parse(meta.updated);
+  // Clean up rows: skip blank or undated lines, turn empty number cells into null.
+  const num = (v) => (v === '' || v == null || isNaN(+v)) ? null : +v;
+  rows = rows.filter((r) => r.id && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '').trim()))
+    .map((r) => ({...r, date: String(r.date).trim(), lat: num(r.lat), lon: num(r.lon), cost_cr: num(r.cost_cr)}));
+
+  // Everything is worked out from today's date: a rolling 6-month view and a 30-day window.
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const today = parse(todayStr);
+  meta.period_start = d3.utcMonth.offset(today, -6).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(meta.updated || '')) meta.updated = todayStr;
+  rows = rows.filter((r) => r.date >= meta.period_start).sort((a, b) => b.date.localeCompare(a.date));
   const days = (s) => (today - parse(s)) / 864e5;
   rows.forEach((r) => { r.window = days(r.date) < 0 ? 'Upcoming' : days(r.date) <= 30 ? 'Last 30 days' : 'Earlier'; });
 
-  $('range').textContent = fmtDate(meta.period_start) + ' – ' + fmtDate(meta.updated);
+  $('range').textContent = fmtDate(meta.period_start) + ' – ' + fmtDate(todayStr);
   $('updated').textContent = fmtDate(meta.updated);
 
   const sectors = Array.from(new Set(rows.map((r) => r.sector)));
