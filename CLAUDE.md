@@ -19,6 +19,8 @@ To add or change a record, edit the sheet. No commit or deploy is needed: the pa
 - Every row needs a public `source_url` (news article or official post). No unsourced figures.
 - Keep the footer credit: "Conceptualised by Yash Gandhi, Algoware Techworks. All information is gathered from publicly posted news articles and official public posts; each item links to its source."
 - Coordinates are approximate area locations, not exact sites.
+- Value not disclosed yet: leave `cost_cr` blank (cost_note "Value not disclosed yet"). The row is still listed and counted; the page shows "TBD", names it under its bucket's total ("plus X (value not disclosed yet)") and keeps it out of the ₹ sums. Fill `cost_cr` in later when a figure is reported. Never estimate a value.
+- No location yet: leave `lat`/`lon` blank; the row then appears in the table but not on the map (the map legend says how many are table-only).
 
 ## Daily update
 A cloud scheduled task (trig_01N5sSj1hu1fQUtYmDnCo83L) runs every day at 6:00 AM IST. It searches the previous day's Nagpur announcements and writes new or changed rows straight into the sheet (Google Sheets connector), and sets `last_checked`. It does not commit to the repo unless the sheet can't be written, in which case it commits `data/pending/<date>.json` for someone to copy in.

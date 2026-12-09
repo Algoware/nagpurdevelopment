@@ -46,6 +46,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--sa
 svg text { font-size: 12px; fill: var(--muted); font-family: var(--sans); }
 .nt-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
 .nt-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.nt-tbd { color: var(--muted); font-style: italic; }
 .nt-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .nt-tip { position: absolute; pointer-events: none; background: var(--popover); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 8px; padding: 8px 10px; font-size: 12px; max-width: 260px; z-index: 2; }
 .nt-tip b { display: block; color: var(--fg); margin-bottom: 2px; }
@@ -93,7 +94,7 @@ footer a { color: inherit; }
     <div class="nt-card">
       <p class="nt-label">Pitched to private investors</p>
       <div class="nt-num" id="t-pipeline">—</div>
-      <p class="nt-note">Rising Nagpur investment meet, 30 Nov</p>
+      <p class="nt-note" id="t-pipeline-note">—</p>
     </div>
     <div class="nt-card">
       <p class="nt-label">Announced, not yet approved</p>
@@ -188,7 +189,24 @@ footer a { color: inherit; }
 
   const sectors = Array.from(new Set(rows.map((r) => r.sector)));
   const color = (s) => palette[sectors.indexOf(s) % palette.length];
-  const listNames = (rs) => rs.map((r) => r.short || r.title.split(/[:(–]/)[0].trim()).join(', ');
+  const nameOf = (r) => r.short || r.title.split(/[:(–]/)[0].trim();
+  const listNames = (rs) => rs.map(nameOf).join(', ');
+  // A blank cost_cr means the value hasn't been disclosed yet: such rows are listed and counted,
+  // but kept out of the ₹ sums and named separately, so the totals never silently treat them as ₹0.
+  const TBD = 'Value not disclosed yet';
+  const known = (r) => r.cost_cr != null;
+  const costText = (r) => known(r) ? fmtCr(r.cost_cr) : (r.cost_note || TBD);
+  function bucketTile(id, rs) {
+    const k = rs.filter(known), u = rs.filter((r) => !known(r));
+    $(id).textContent = fmtCr(d3.sum(k, (r) => r.cost_cr));
+    const note = $(id + '-note'); if (!note) return;
+    note.textContent = listNames(k);
+    if (u.length) {
+      const s = document.createElement('span'); s.className = 'nt-tbd';
+      s.textContent = (k.length ? ' · plus ' : '') + listNames(u) + ' (value not disclosed yet)';
+      note.appendChild(s);
+    }
+  }
 
   const past = rows.filter((r) => r.window !== 'Upcoming');
   const upcoming = rows.filter((r) => r.window === 'Upcoming');
@@ -197,11 +215,9 @@ footer a { color: inherit; }
   $('t-count6').textContent = past.length;
   $('t-count30').textContent = rows.filter((r) => r.window === 'Last 30 days').length;
   $('t-upcoming').textContent = upcoming.length ? `, plus ${upcoming.length} scheduled` : '';
-  $('t-committed').textContent = fmtCr(d3.sum(committed, (r) => +r.cost_cr || 0));
-  $('t-committed-note').textContent = listNames(committed);
-  $('t-pipeline').textContent = fmtCr(d3.sum(rows.filter((r) => r.bucket === 'pipeline'), (r) => +r.cost_cr || 0));
-  $('t-announced').textContent = fmtCr(d3.sum(announced, (r) => +r.cost_cr || 0));
-  $('t-announced-note').textContent = listNames(announced);
+  bucketTile('t-committed', committed);
+  bucketTile('t-pipeline', rows.filter((r) => r.bucket === 'pipeline'));
+  bucketTile('t-announced', announced);
 
   let period = '6m';
   const inPeriod = (r) => period === '6m' || r.window !== 'Earlier';
@@ -210,7 +226,7 @@ footer a { color: inherit; }
   function show(t, box, ev, r) {
     t.replaceChildren();
     const b = document.createElement('b'); b.textContent = r.title; t.appendChild(b);
-    [fmtDate(r.date) + (r.date_note ? ' (' + r.date_note + ')' : ''), r.area, r.cost_cr != null ? fmtCr(r.cost_cr) : r.cost_note, r.status]
+    [fmtDate(r.date) + (r.date_note ? ' (' + r.date_note + ')' : ''), r.area, costText(r), r.status]
       .forEach((line) => { if (!line) return; const s = document.createElement('span'); s.textContent = line; t.appendChild(s); });
     t.hidden = false;
     const rect = box.getBoundingClientRect();
@@ -232,7 +248,7 @@ footer a { color: inherit; }
   function popup(r) {
     const box = document.createElement('div');
     const b = document.createElement('b'); b.textContent = r.title; box.appendChild(b);
-    [fmtDate(r.date) + (r.date_note ? ' (' + r.date_note + ')' : ''), r.area, r.cost_cr != null ? fmtCr(r.cost_cr) : r.cost_note, r.status]
+    [fmtDate(r.date) + (r.date_note ? ' (' + r.date_note + ')' : ''), r.area, costText(r), r.status]
       .forEach((line) => { if (!line) return; const sp = document.createElement('span'); sp.textContent = line; box.appendChild(sp); });
     if (/^https?:\/\//.test(r.source_url || '')) {
       const a = document.createElement('a'); a.href = r.source_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Source: ' + r.source_name;
@@ -255,9 +271,11 @@ footer a { color: inherit; }
     });
     if (fit && pts.length) map.fitBounds(L.latLngBounds(pts.map((r) => [+r.lat, +r.lon])), {padding: [30, 30], maxZoom: 13});
     const leg = $('map-legend'); leg.replaceChildren();
+    const off = rows.filter((r) => (r.lat == null || r.lon == null) && inPeriod(r)).length;
     Array.from(new Set(pts.map((r) => r.sector))).forEach((s) => {
       const sp = document.createElement('span'); const i = document.createElement('i'); i.style.background = color(s); sp.append(i, s); leg.appendChild(sp);
     });
+    if (off) { const sp = document.createElement('span'); sp.textContent = `${off} item${off > 1 ? 's' : ''} with no single location (city-wide or not announced) are in the table only`; leg.appendChild(sp); }
   }
 
   function drawTimeline() {
@@ -302,7 +320,8 @@ footer a { color: inherit; }
       small(td(r.title), r.summary);
       const sc = td(''); const dot = document.createElement('span'); dot.className = 'nt-dot'; dot.style.background = color(r.sector); sc.append(dot, r.sector);
       td(r.area);
-      small(td(r.cost_cr != null ? (+r.cost_cr).toLocaleString('en-IN') : '—', 'num'), r.cost_note);
+      if (known(r)) small(td((+r.cost_cr).toLocaleString('en-IN'), 'num'), r.cost_note);
+      else { const c = td('TBD', 'num nt-tbd'); c.title = TBD; small(c, r.cost_note || TBD); }
       td(r.status);
       const lc = td('');
       if (/^https?:\/\//.test(r.source_url || '')) {
